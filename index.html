@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Disogi Family Portal</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0b1020" />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b33;
+      --panel-2: #1a2444;
+      --text: #eef2ff;
+      --muted: #9fb0d9;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --border: rgba(255,255,255,.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    button, input, select, textarea {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 12px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #061224; border: none; }
+    button.ok { background: var(--ok); color: #052010; border: none; }
+    button.ghost { background: transparent; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(56,189,248,.16);
+      color: #bae6fd;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
+    .tab.active { background: var(--accent); color: #061224; border-color: transparent; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px; border-radius: 10px; background: rgba(255,255,255,.04); margin-top: 8px;
+    }
+    .bar { height: 10px; background: rgba(255,255,255,.1); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .bar > div { height: 100%; background: var(--ok); transition: width .2s ease; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,.7);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal { max-width: 520px; width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="crashBox" class="card hidden" style="border-color:#ef4444;"></div>
+
+    <!-- Header -->
+    <div class="card between">
+      <div>
+        <div class="row">
+          <strong style="font-size:1.15rem;">Disogi Family</strong>
+          <span class="pill" id="roomBadge">room: disogi-main</span>
+          <span class="pill" id="dayBadge">Cycle</span>
+        </div>
+        <div class="muted" id="activeUserLabel">Signed out</div>
+      </div>
+      <div class="row">
+        <button class="ghost" id="btnGuide">Guide</button>
+        <button class="ghost" id="btnShare">Share / Sync</button>
+        <button class="ghost" id="btnNotify">Alerts</button>
+        <button class="ghost hidden" id="btnLock">Lock</button>
+      </div>
+    </div>
+
+    <!-- PIN Gate -->
+    <div id="authView" class="card">
+      <h2 style="margin:0 0 6px;">Select Account &amp; Enter 4-Digit PIN</h2>
+      <p class="muted" style="margin:0 0 12px;">Each member sets or enters their own confidential 4-digit PIN. No default PINs are displayed.</p>
+      <div class="grid" id="memberCards"></div>
+      <div id="pinForm" class="card hidden" style="margin-top:12px;">
+        <div class="between">
+          <strong id="pinTargetTitle">Account</strong>
+          <span class="muted" id="pinModeText"></span>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" />
+          <button class="primary" id="pinSubmit">Continue</button>
+        </div>
+        <div id="pinError" class="muted" style="color:#fca5a5; margin-top:6px;"></div>
+      </div>
+    </div>
+
+    <!-- Portal -->
+    <div id="portalView" class="hidden">
+      <div class="tabs" id="tabBar"></div>
+      <div id="tabContent"></div>
+    </div>
+  </div>
+
+  <!-- Guide Modal -->
+  <div class="modal-backdrop" id="guideModal">
+    <div class="modal">
+      <div class="between"><strong>Quick Guide</strong><button class="ghost" data-close="guideModal">Close</button></div>
+      <ul class="muted" style="padding-left:18px;">
+        <li><strong>Rotation:</strong> Friday–Thursday cycle. Thursday defaults: Hamda (Big Room), Noor (Kitchen), Malack (Saloon).</li>
+        <li><strong>Points:</strong> Chore completions + reasonable photo verification only.</li>
+        <li><strong>Spiritual (0 pts):</strong> عدد يا لطيف (17,000+ shared counter), daily Wird, Tahseen counts, Surah Yaseen, Friday Al-Kahf, and Al-Baqarah log.</li>
+        <li><strong>Rewards:</strong> Only the weekly winner enters a private reward choice for Disogi &amp; Shaima to approve.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Share / Sync Modal -->
+  <div class="modal-backdrop" id="shareModal">
+    <div class="modal">
+      <div class="between"><strong>Share Room &amp; Backup</strong><button class="ghost" data-close="shareModal">Close</button></div>
+      <p class="muted">If clipboard copy is blocked, tap the box—it selects automatically.</p>
+      <div class="row">
+        <input id="roomLinkInput" type="text" readonly style="flex:1;" />
+        <button class="primary" id="btnCopyLink">Select / Copy</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button id="btnExportJson">Export JSON</button>
+        <label style="padding:9px 12px; border:1px solid var(--border); border-radius:10px; cursor:pointer;">
+          Import JSON <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+        </label>
+      </div>
+      <div id="shareStatus" class="muted" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const crash = (err) => {
+        const box = document.getElementById("crashBox");
+        box.classList.remove("hidden");
+        box.textContent = "Recovery mode: " + (err && err.message ? err.message : String(err));
+      };
+      window.addEventListener("error", (e) => crash(e.error || e.message));
+
+      const MEMBERS = [
+        { id: "hamda", name: "Hamda", role: "sister", thursday: "Big Room" },
+        { id: "zeinab", name: "Zeinab", role: "sister", thursday: "Shared Bath Rotation" },
+        { id: "noor", name: "Noor", role: "sister", thursday: "Kitchen" },
+        { id: "malack", name: "Malack", role: "sister", thursday: "Saloon" },
+        { id: "ziyad", name: "Ziyad", role: "brother", thursday: "Exterior & Utility" },
+        { id: "disogi", name: "Disogi", role: "parent", thursday: "Approval & Oversight" },
+        { id: "shaima", name: "Shaima", role: "parent", thursday: "Laundry & Oversight" }
+      ];
+
+      const TAHSEEN = [
+        ["fatiha", "Surah Al-Fatiha", 7],
+        ["kursi", "Ayat al-Kursi", 13],
+        ["quraysh", "Surah Quraysh", 10],
+        ["ikhlas", "Surah Al-Ikhlas", 10],
+        ["falaq", "Surah Al-Falaq", 10],
+        ["nas", "Surah Al-Nas", 10]
+      ];
+
+      const params = new URLSearchParams(location.search);
+      const room = (params.get("room") || "disogi-main").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || "disogi-main";
+      const storageKey = "disogi_portal_" + room;
+      const channel = "BroadcastChannel" in window ? new BroadcastChannel(storageKey) : null;
+
+      const hashPin = (pin) => {
+        let h = 2166136261;
+        for (let i = 0; i < pin.length; i++) {
+          h ^= pin.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(16);
+      };
+
+      const defaultState = () => ({
+        pins: {},
+        points: { hamda: 0, zeinab: 0, noor: 0, malack: 0, ziyad: 0 },
+        chores: [
+          { id: "c1", title: "Thursday rotation task", pts: 15, assignee: "hamda", done: false, photoOk: false },
+          { id: "c2", title: "Kitchen reset & dishes", pts: 15, assignee: "noor", done: false, photoOk: false },
+          { id: "c3", title: "Saloon tidy & vacuum", pts: 15, assignee: "malack", done: false, photoOk: false },
+          { id: "c4", title: "Shared room & bath sweep", pts: 15, assignee: "zeinab", done: false, photoOk: false },
+          { id: "c5", title: "Trash, entry & utility check", pts: 20, assignee: "ziyad", done: false, photoOk: false }
+        ],
+        yaLatif: { total: 0, byMember: { hamda: 0, zeinab: 0, noor: 0, malack: 0, ziyad: 0 } },
+        quran: {},
+        igcse: { hamda: "", zeinab: "", noor: "", malack: "", ziyad: "" },
+        laundry: { note: "Normal wash cycle", updatedBy: "Shaima" },
+        sealedReward: { winnerId: "", choice: "", status: "none" }
+      });
+
+      let state = defaultState();
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) state = { ...defaultState(), ...JSON.parse(raw) };
+      } catch (_) {}
+
+      const saveState = (broadcast = true) => {
+        try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch (_) {}
+        if (broadcast && channel) channel.postMessage({ type: "sync", state });
+      };
+      if (channel) {
+        channel.onmessage = (ev) => {
+          if (ev.data && ev.data.type === "sync") {
+            state = { ...defaultState(), ...ev.data.state };
+            renderAll();
+          }
+        };
+      }
+
+      let currentUser = null;
+      let pendingMember = null;
+      let activeTab = "home";
+
+      const getCycleDay = () => {
+        const names = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+        const d = new Date().getDay();
+        return names[d] + (d === 4 ? " (Rotation Day)" : d === 5 ? " (Al-Kahf Day)" : "");
+      };
+
+      const buildRoomUrl = () => {
+        const u = new URL(location.href);
+        u.searchParams.set("room", room);
+        return u.toString();
+      };
+
+      const renderAuth = () => {
+        const wrap = document.getElementById("memberCards");
+        wrap.innerHTML = "";
+        MEMBERS.forEach((m) => {
+          const hasPin = Boolean(state.pins[m.id]);
+          const btn = document.createElement("button");
+          btn.className = "card";
+          btn.style.margin = "0";
+          btn.style.textAlign = "left";
+          btn.innerHTML = `<strong>${m.name}</strong><div class="muted">${m.role} · ${m.thursday}</div><span class="pill" style="margin-top:6px;">${hasPin ? "PIN set" : "Set PIN"}</span>`;
+          btn.onclick = () => {
+            pendingMember = m;
+            document.getElementById("pinForm").classList.remove("hidden");
+            document.getElementById("pinTargetTitle").textContent = m.name;
+            document.getElementById("pinModeText").textContent = hasPin ? "Enter existing 4-digit PIN" : "Create your 4-digit PIN";
+            document.getElementById("pinInput").value = "";
+            document.getElementById("pinError").textContent = "";
+            document.getElementById("pinInput").focus();
+          };
+          wrap.appendChild(btn);
+        });
+      };
+
+      const renderTabs = () => {
+        const tabs = [
+          ["home", "My Portal"],
+          ["spiritual", "Ya Latif & Quran"],
+          ["study", "IGCSE"],
+          ["rewards", "Sealed Reward"]
+        ];
+        if (currentUser.role === "parent") tabs.push(["parents", "Parents View"]);
+        const bar = document.getElementById("tabBar");
+        bar.innerHTML = "";
+        tabs.forEach(([id, label]) => {
+          const b = document.createElement("button");
+          b.className = "tab" + (activeTab === id ? " active" : "");
+          b.textContent = label;
+          b.onclick = () => { activeTab = id; renderPortal(); };
+          bar.appendChild(b);
+        });
+      };
+
+      const ensureQuran = (id) => {
+        if (!state.quran[id]) {
+          state.quran[id] = { wird: "", yaseen: false, kahf: false, baqarah: false, counts: {} };
+        }
+        return state.quran[id];
+      };
+
+      const renderPortal = () => {
+        renderTabs();
+        const out = document.getElementById("tabContent");
+        const u = currentUser;
+        const q = ensureQuran(u.id);
+        const isFriday = new Date().getDay() === 5;
+
+        if (activeTab === "home") {
+          const myChores = u.role === "parent" ? state.chores : state.chores.filter((c) => c.assignee === u.id);
+          out.innerHTML = `
+            <div class="card">
+              <div class="between">
+                <strong>${u.name} — ${u.role === "brother" ? "Exterior & Utility" : u.role === "parent" ? "Oversight" : "Chores & Rotation"}</strong>
+                <span class="pill">Chore Points: ${state.points[u.id] ?? 0}</span>
+              </div>
+              <div class="muted" style="margin-top:4px;">Thursday Assignment: ${u.thursday} · Laundry: ${state.laundry.note}</div>
+              ${myChores.map((c) => `
+                <div class="item">
+                  <div>
+                    <strong>${c.title}</strong>
+                    <div class="muted">${c.assignee} · +${c.pts} pts ${c.photoOk ? "· Photo verified" : ""}</div>
+                  </div>
+                  <div class="row">
+                    <button class="ok" data-chore-done="${c.id}">${c.done ? "Done" : "Complete"}</button>
+                    <button class="ghost" data-chore-photo="${c.id}">${c.photoOk ? "Verified" : "Verify Photo"}</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          `;
+          out.querySelectorAll("[data-chore-done]").forEach((btn) => {
+            btn.onclick = () => {
+              const c = state.chores.find((x) => x.id === btn.dataset.choreDone);
+              if (!c || c.done) return;
+              c.done = true;
+              state.points[c.assignee] = (state.points[c.assignee] || 0) + c.pts;
+              saveState(); renderPortal();
+            };
+          });
+          out.querySelectorAll("[data-chore-photo]").forEach((btn) => {
+            btn.onclick = () => {
+              const c = state.chores.find((x) => x.id === btn.dataset.chorePhoto);
+              if (!c || c.photoOk) return;
+              c.photoOk = true;
+              state.points[c.assignee] = (state.points[c.assignee] || 0) + 5;
+              saveState(); renderPortal();
+            };
+          });
+        }
+
+        if (activeTab === "spiritual") {
+          const pct = Math.min(100, (state.yaLatif.total / 17000) * 100);
+          const blocks = Math.floor(state.yaLatif.total / 1000);
+          out.innerHTML = `
+            <div class="card">
+              <div class="between"><strong>عدد يا لطيف (Shared 17,000+ · 0 pts)</strong><span class="pill">${state.yaLatif.total} / 17,000 · ${blocks}x 1,000 blocks</span></div>
+              <div class="bar"><div style="width:${pct}%"></div></div>
+              <div class="row" style="margin-top:10px;">
+                <button class="primary" data-yl="1">+1</button>
+                <button data-yl="10">+10</button>
+                <button data-yl="100">+100</button>
+              </div>
+            </div>
+            <div class="card">
+              <strong>Quran Daily &amp; Tahseen (0 pts)</strong>
+              <div class="row" style="margin-top:8px;">
+                <input id="wirdInput" placeholder="Today's Wird (e.g., 2 pages)" value="${q.wird || ""}" style="flex:1;" />
+                <button class="primary" id="saveWird">Save Wird</button>
+              </div>
+              <div class="row" style="margin-top:10px;">
+                <button class="${q.yaseen ? "ok" : ""}" id="toggleYaseen">Surah Yaseen (Mandatory): ${q.yaseen ? "Done" : "Pending"}</button>
+                <button class="${q.kahf ? "ok" : ""}" id="toggleKahf">Friday Al-Kahf${isFriday ? " (Due Today)" : ""}: ${q.kahf ? "Done" : "Pending"}</button>
+                <button class="${q.baqarah ? "ok" : ""}" id="toggleBaqarah">Surah Al-Baqarah Log: ${q.baqarah ? "Read" : "Not Logged"}</button>
+              </div>
+              ${TAHSEEN.map(([k, label, target]) => {
+                const val = q.counts[k] || 0;
+                return `<div class="item"><span>${label} (${val}/${target})</span><button data-tahseen="${k}">+1</button></div>`;
+              }).join("")}
+            </div>
+          `;
+          out.querySelectorAll("[data-yl]").forEach((b) => {
+            b.onclick = () => {
+              const inc = Number(b.dataset.yl);
+              state.yaLatif.total += inc;
+              if (u.role !== "parent") state.yaLatif.byMember[u.id] = (state.yaLatif.byMember[u.id] || 0) + inc;
+              saveState(); renderPortal();
+            };
+          });
+          document.getElementById("saveWird").onclick = () => { q.wird = document.getElementById("wirdInput").value; saveState(); };
+          document.getElementById("toggleYaseen").onclick = () => { q.yaseen = !q.yaseen; saveState(); renderPortal(); };
+          document.getElementById("toggleKahf").onclick = () => { q.kahf = !q.kahf; saveState(); renderPortal(); };
+          document.getElementById("toggleBaqarah").onclick = () => { q.baqarah = !q.baqarah; saveState(); renderPortal(); };
+          out.querySelectorAll("[data-tahseen]").forEach((b) => {
+            b.onclick = () => { q.counts[b.dataset.tahseen] = (q.counts[b.dataset.tahseen] || 0) + 1; saveState(); renderPortal(); };
+          });
+        }
+
+        if (activeTab === "study") {
+          out.innerHTML = `
+            <div class="card">
+              <strong>IGCSE Study Tracker</strong>
+              <div class="row" style="margin-top:8px;">
+                <input id="igcseInput" placeholder="Current topic or past paper" value="${state.igcse[u.id] || ""}" style="flex:1;" />
+                <button class="primary" id="saveIgcse">Save</button>
+              </div>
+            </div>
+          `;
+          document.getElementById("saveIgcse").onclick = () => { state.igcse[u.id] = document.getElementById("igcseInput").value; saveState(); };
+        }
+
+        if (activeTab === "rewards") {
+          const sibs = MEMBERS.filter((m) => m.role === "sister" || m.role === "brother");
+          const leader = sibs.slice().sort((a, b) => (state.points[b.id] || 0) - (state.points[a.id] || 0))[0];
+          const isWinner = leader && leader.id === u.id;
+          out.innerHTML = `
+            <div class="card">
+              <strong>Sealed Thursday Reward</strong>
+              <p class="muted">Rewards are never publicly displayed. Only the weekly chore leader enters a private choice for Disogi &amp; Shaima.</p>
+              ${isWinner ? `
+                <div class="row">
+                  <input id="rewardChoice" placeholder="Private reward pick" value="${state.sealedReward.winnerId === u.id ? state.sealedReward.choice : ""}" style="flex:1;" />
+                  <button class="primary" id="submitReward">Submit Privately</button>
+                </div>
+              ` : `<div class="muted">Current leader status: ${state.sealedReward.status === "approved" ? "Approved by parents" : "Pending"}</div>`}
+            </div>
+          `;
+          const sub = document.getElementById("submitReward");
+          if (sub) {
+            sub.onclick = () => {
+              state.sealedReward = { winnerId: u.id, choice: document.getElementById("rewardChoice").value, status: "pending" };
+              saveState(); renderPortal();
+            };
+          }
+        }
+
+        if (activeTab === "parents" && u.role === "parent") {
+          out.innerHTML = `
+            <div class="card">
+              <strong>Parents View — Disogi &amp; Shaima</strong>
+              <div class="row" style="margin-top:8px;">
+                <input id="laundryInput" value="${state.laundry.note}" style="flex:1;" />
+                <button class="primary" id="saveLaundry">Update Laundry</button>
+              </div>
+              <div class="item" style="margin-top:10px;">
+                <div><strong>Sealed Reward:</strong> ${state.sealedReward.choice || "None yet"} <span class="muted">(${state.sealedReward.status})</span></div>
+                <button class="ok" id="approveReward">Approve</button>
+              </div>
+              ${MEMBERS.filter((m) => m.role !== "parent").map((m) => `
+                <div class="item">
+                  <span>${m.name} — ${state.points[m.id] || 0} chore pts</span>
+                  <button class="ghost" data-reset-pin="${m.id}">Reset PIN</button>
+                </div>
+              `).join("")}
+            </div>
+          `;
+          document.getElementById("saveLaundry").onclick = () => { state.laundry = { note: document.getElementById("laundryInput").value, updatedBy: u.name }; saveState(); };
+          document.getElementById("approveReward").onclick = () => { state.sealedReward.status = "approved"; saveState(); renderPortal(); };
+          out.querySelectorAll("[data-reset-pin]").forEach((b) => {
+            b.onclick = () => { delete state.pins[b.dataset.resetPin]; saveState(); renderPortal(); };
+          });
+        }
+      };
+
+      const renderAll = () => {
+        document.getElementById("roomBadge").textContent = "room: " + room;
+        document.getElementById("dayBadge").textContent = getCycleDay();
+        document.getElementById("roomLinkInput").value = buildRoomUrl();
+        renderAuth();
+        if (currentUser) {
+          document.getElementById("authView").classList.add("hidden");
+          document.getElementById("portalView").classList.remove("hidden");
+          document.getElementById("btnLock").classList.remove("hidden");
+          document.getElementById("activeUserLabel").textContent = "Signed in as " + currentUser.name;
+          renderPortal();
+        } else {
+          document.getElementById("authView").classList.remove("hidden");
+          document.getElementById("portalView").classList.add("hidden");
+          document.getElementById("btnLock").classList.add("hidden");
+          document.getElementById("activeUserLabel").textContent = "Signed out";
+        }
+      };
+
+      document.getElementById("pinSubmit").onclick = () => {
+        if (!pendingMember) return;
+        const pin = document.getElementById("pinInput").value.trim();
+        if (!/^\d{4}$/.test(pin)) {
+          document.getElementById("pinError").textContent = "Enter exactly 4 digits.";
+          return;
+        }
+        const h = hashPin(pin);
+        if (!state.pins[pendingMember.id]) {
+          state.pins[pendingMember.id] = h;
+          saveState();
+        } else if (state.pins[pendingMember.id] !== h) {
+          document.getElementById("pinError").textContent = "Incorrect PIN.";
+          return;
+        }
+        currentUser = pendingMember;
+        pendingMember = null;
+        activeTab = "home";
+        document.getElementById("pinForm").classList.add("hidden");
+        renderAll();
+      };
+
+      document.getElementById("btnLock").onclick = () => { currentUser = null; renderAll(); };
+      document.getElementById("btnGuide").onclick = () => document.getElementById("guideModal").classList.add("open");
+      document.getElementById("btnShare").onclick = () => { document.getElementById("roomLinkInput").value = buildRoomUrl(); document.getElementById("shareModal").classList.add("open"); };
+      document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => document.getElementById(b.dataset.close).classList.remove("open"); });
+
+      document.getElementById("btnCopyLink").onclick = async () => {
+        const el = document.getElementById("roomLinkInput");
+        el.focus(); el.select();
+        try { await navigator.clipboard.writeText(el.value); document.getElementById("shareStatus").textContent = "Copied link."; }
+        catch (_) { document.getElementById("shareStatus").textContent = "Link selected—copy from the box."; }
+      };
+
+      document.getElementById("btnExportJson").onclick = () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = storageKey + ".json";
+        a.click();
+      };
+
+      document.getElementById("importJsonInput").onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try { state = { ...defaultState(), ...JSON.parse(r.result) }; saveState(); renderAll(); }
+          catch (_) { document.getElementById("shareStatus").textContent = "Invalid JSON file."; }
+        };
+        r.readAsText(file);
+      };
+
+      document.getElementById("btnNotify").onclick = async () => {
+        if (!("Notification" in window)) return alert("Notifications are not supported in this browser.");
+        const perm = await Notification.requestPermission();
+        if (perm === "granted") new Notification("Disogi Family", { body: "Reminders enabled for chores, Yaseen, and Friday Al-Kahf." });
+      };
+
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch(() => {});
+        });
+      }
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
